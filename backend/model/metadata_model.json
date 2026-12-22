@@ -1,0 +1,45 @@
+{
+  "model_version": "mnv2-ft-v1",
+  "komoditas": "mangga_harum_manis",
+  "bobot_awal": "imagenet",
+  "kelas": [
+    "Belum Matang",
+    "HampirMatang",
+    "Matang",
+    "TerlaluMatang"
+  ],
+  "input_size_wh": [
+    224,
+    224
+  ],
+  "resize_mode": "pad",
+  "crop_to_object": true,
+  "crop_margin": 0.05,
+  "rembg_model": "u2netp",
+  "akurasi_latih": 0.7281,
+  "akurasi_validasi": 0.5636,
+  "ref_kelas": {
+    "Belum Matang": {
+      "aspect": 0.526,
+      "extent": 0.597
+    },
+    "HampirMatang": {
+      "aspect": 0.545,
+      "extent": 0.593
+    },
+    "Matang": {
+      "aspect": 0.686,
+      "extent": 0.753
+    },
+    "TerlaluMatang": {
+      "aspect": 0.6935,
+      "extent": 0.7615000000000001
+    }
+  },
+  "profil_warna": {
+    "Belum Matang": "hijau",
+    "HampirMatang": "hijau",
+    "Matang": "hijau",
+    "TerlaluMatang": "oranye"
+  }
+}
