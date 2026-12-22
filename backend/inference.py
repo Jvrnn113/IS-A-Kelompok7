@@ -502,7 +502,7 @@ class MangoScanEngine:
     """Engine inferensi yang memuat artefak model sekali saat server start."""
 
     def __init__(self, model_dir: Optional[Path] = None) -> None:
-        default_dir = Path(__file__).resolve().parent.parent / "model"
+        default_dir = Path(__file__).resolve().parent / "model"
         env_model_dir = (os.getenv("MODEL_DIR") or "").strip()
         self.model_dir = Path(env_model_dir or str(model_dir or default_dir))
         self.model_path = self.model_dir / "mobilenetv2_klasifikasi.keras"

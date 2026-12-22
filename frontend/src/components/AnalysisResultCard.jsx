@@ -65,7 +65,7 @@ export function AnalysisResultCard({
             <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[11px] dark:bg-amber-500/20">
               VITE_ML_API_URL
             </code>{' '}
-            belum terhubung ke backend FastAPI (MobileNetV2 + rembg).
+            belum terhubung ke Hugging Face Space Gradio (MobileNetV2 + rembg).
           </p>
         </div>
       )}

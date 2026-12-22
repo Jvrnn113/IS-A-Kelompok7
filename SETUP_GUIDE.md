@@ -1,6 +1,6 @@
 # Panduan Lengkap Setup & Deployment: Mango Scan (24/7)
 
-Panduan ini berisi langkah demi langkah untuk menyiapkan **Database (Supabase)**, **Google OAuth**, **Backend ML (Docker + Hugging Face Spaces)**, dan **Frontend (React + Tailwind)** agar aplikasi **Mango Scan** dapat berjalan 24/7.
+Panduan ini berisi langkah demi langkah untuk menyiapkan **Database (Supabase)**, **Google OAuth**, **Backend ML (Hugging Face Spaces — Gradio SDK)**, dan **Frontend (React + Tailwind + Vercel)** agar aplikasi **Mango Scan** berjalan 24/7 secara gratis.
 
 ---
 
@@ -11,7 +11,7 @@ Panduan ini berisi langkah demi langkah untuk menyiapkan **Database (Supabase)**
    * **Name:** `mango-scan`
    * **Database Password:** Buat password kuat dan simpan baik-baik.
    * **Region:** Pilih terdekat (misal **Singapore** `ap-southeast-1`).
-3. Setelah proyek siap, masuk ke **SQL Editor** → **New Query**, lalu jalankan:
+3. Masuk ke **SQL Editor** → **New Query**, lalu jalankan:
    * `database/schema.sql` (tabel `profiles`, `scan_history`, indeks, RLS, dan trigger otomatis).
    * `database/storage_policies.sql` (bucket publik `avatars` & `scan-images` beserta kebijakan akses berbasis folder `user_id`).
 4. Catat kredensial di **Project Settings** → **API**:
@@ -38,54 +38,79 @@ Panduan ini berisi langkah demi langkah untuk menyiapkan **Database (Supabase)**
 
 ---
 
-## Bagian 3: Export Model dari Google Colab
+## Bagian 3: Cek Artefak Model (`backend/model/`)
 
-Unduh 3 file artefak dari `/content/proyek_citra/06_model/` di Google Colab dan letakkan di `backend/model/`:
+Pastikan ketiga file hasil ekspor Google Colab (`/content/proyek_citra/06_model/`) sudah ada di `backend/model/`:
 * `mobilenetv2_klasifikasi.keras`
 * `metadata_model.json`
 * `embedding_referensi.npz`
 
 ---
 
-## Bagian 4: Setup & Deploy Backend ML (Docker + Hugging Face Spaces)
+## Bagian 4: Setup & Deploy Backend ML (Hugging Face Spaces — Gradio SDK)
 
-1. Buat **New Space** di [huggingface.co](https://huggingface.co):
+> **Catatan:** Dengan **Gradio SDK** di Hugging Face Spaces, Anda **tidak perlu Docker** dan **tidak perlu Back4App**. Tier gratis menyediakan **CPU basic · 2 vCPU · 16 GB RAM Free**, sangat lega untuk TensorFlow + `rembg`.
+
+1. Buka [huggingface.co](https://huggingface.co) dan login / daftar.
+2. Klik profil di kanan atas → **New Space**.
+3. Isi detail Space:
    * **Space name:** `mango-scan-api`
-   * **SDK:** **Docker** → **Blank**
-   * **Hardware:** `CPU basic · 2 vCPU · 16 GB · Free`
-   * **Visibility:** `Public`
-2. Unggah isi folder `backend/` (termasuk 3 file di `backend/model/` dengan Git LFS untuk `.keras` dan `.npz`).
-3. Tunggu status **Running** (hijau). URL permanen:
-   * `https://<USERNAME-HF>-mango-scan-api.hf.space`
-   * Cek kesehatan: `https://<USERNAME-HF>-mango-scan-api.hf.space/health`
+   * **License:** `MIT`
+   * **Select the Space SDK:** **Gradio**
+   * **Space hardware:** `CPU basic · 2 vCPU · 16 GB · Free`
+   * **Visibility:** **Public** *(wajib Public agar frontend React bisa memanggil endpoint tanpa token)*
+4. **Unggah isi folder `backend/` langsung ke root Space Anda** (bukan dibungkus folder `backend/`):
+   ```text
+   app.py
+   inference.py
+   requirements.txt
+   packages.txt
+   README.md
+   model/
+   ├── mobilenetv2_klasifikasi.keras
+   ├── metadata_model.json
+   └── embedding_referensi.npz
+   ```
+   * **Penting:** Timpa `README.md` bawaan Space dengan `backend/README.md` agar `sdk: gradio`, `sdk_version: "5.31.0"`, `python_version: "3.10"`, dan `app_file: app.py` aktif.
+   * Bisa upload lewat tab **Files → Add file → Upload files** di browser, atau `git push` ke repo Space *(pastikan Git LFS aktif untuk `.keras` dan `.npz` jika lewat git)*.
+5. Tunggu status berubah menjadi **Running** (hijau).
+6. Buka halaman Space Anda:
+   * **UI Interaktif:** `https://huggingface.co/spaces/<USERNAME-HF>/mango-scan-api`
+   * **URL Endpoint Langsung:** `https://<USERNAME-HF>-mango-scan-api.hf.space`
+   * Buka accordion **Status Sistem (API /health)** di bagian bawah UI — pastikan `"status": "ok"` dan `"model_loaded": true`.
 
 ---
 
-## Bagian 5: Setup & Deploy Frontend (React + Tailwind)
+## Bagian 5: Setup & Deploy Frontend (React + Tailwind + Vercel)
 
-1. Masuk ke `frontend/`, salin `.env.example` menjadi `.env`, dan isi:
+1. Masuk ke folder `frontend/`, salin `.env.example` menjadi `.env.local` (untuk lokal), dan isi:
    ```env
    VITE_SUPABASE_URL=https://<PROJECT-ID>.supabase.co
    VITE_SUPABASE_ANON_KEY=<ANON-KEY-ANDA>
    VITE_ML_API_URL=https://<USERNAME-HF>-mango-scan-api.hf.space
    ```
-2. Jalankan lokal:
+   *(Juga mendukung format `username/mango-scan-api` karena frontend memakai `@gradio/client` resmi.)*
+2. Uji di lokal:
    ```bash
    npm install
    npm run dev
    ```
 3. Deploy ke [vercel.com](https://vercel.com):
+   * **Framework Preset:** `Vite`
    * **Root Directory:** `frontend`
-   * Tambahkan 3 Environment Variables di atas.
-   * Klik **Deploy**, lalu perbarui **Site URL** & **Redirect URLs** di Supabase.
+   * Tambahkan 3 **Environment Variables** yang sama (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ML_API_URL`).
+   * Klik **Deploy**.
+4. Setelah domain Vercel aktif, perbarui **Site URL** & **Redirect URLs** di Supabase (Bagian 2 langkah 5).
 
 ---
 
 ## Checklist Verifikasi Akhir
+* [ ] Hugging Face Space Gradio berstatus **Running** dan accordion **Status Sistem** menampilkan `"model_loaded": true`.
 * [ ] Login & Register Email berfungsi, password ter-masking dengan toggle mata.
 * [ ] Login / Daftar dengan Google berhasil dan diarahkan ke Dashboard.
 * [ ] Reset password mengirim email ke Gmail dan link mengarahkan ke `/reset-password`.
 * [ ] Tombol Scan di HP membuka opsi Kamera/Galeri; di Desktop membuka File Explorer.
+* [ ] Status di sidebar/header frontend menampilkan **AI Online** (bukan *Simulasi Lokal*).
 * [ ] Output prediksi menampilkan foto bersih, kematangan, grade mutu, dan alasan visual.
 * [ ] Riwayat analisis tersimpan permanen di Supabase dan muncul di halaman History.
 * [ ] Mode Terang (kuning) dan Mode Gelap (hitam-abu-ungu) menyesuaikan teks, logo, dan navigasi dengan mulus.

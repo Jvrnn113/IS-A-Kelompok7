@@ -1,8 +1,8 @@
 # Product Requirements Document (PRD): Mango Scan
 
-**Versi Dokumen:** 1.0  
+**Versi Dokumen:** 1.1 (Migrasi Backend ke Hugging Face Spaces — Gradio SDK)  
 **Nama Produk:** Mango Scan  
-**Tujuan:** Dokumen spesifikasi teknis dan fungsional lengkap (blueprint) untuk pembangunan aplikasi Full-Stack *Mango Scan* menggunakan **React + Tailwind CSS** (Frontend), **Supabase** (Database, Auth, Storage), dan **FastAPI + Docker di Hugging Face Spaces** (Backend ML 24/7).
+**Tujuan:** Dokumen spesifikasi teknis dan fungsional lengkap (blueprint) untuk pembangunan aplikasi Full-Stack *Mango Scan* menggunakan **React + Tailwind CSS** (Frontend + `@gradio/client`), **Supabase** (Database, Auth, Storage), dan **Gradio SDK di Hugging Face Spaces** (Backend ML 24/7).
 
 ---
 
@@ -12,7 +12,7 @@
 ### Nilai Utama (Core Value)
 * **Analisis Instan & Akurat:** Menghapus latar belakang otomatis (`rembg`), mengekstraksi fitur visual (warna, bentuk, cacat, tekstur), memprediksi kematangan dengan **CNN MobileNetV2**, dan menentukan mutu (**Grade A / B / C / PERLU CEK MANUAL**) melalui aturan penalaran berbasis *Knowledge Graph*.
 * **Pengalaman Lintas Perangkat (Responsive & Dynamic):** Tata letak adaptif yang dioptimalkan secara terpisah untuk pengalaman *Mobile* (akses kamera/galeri langsung, *bottom scan button*) dan *Desktop* (upload *file explorer*, navigasi *left sidebar* yang halus).
-* **Arsitektur 24/7 Gratis & Andal:** Backend ML di-host permanen menggunakan Docker di Hugging Face Spaces, terpisah dari database/autentikasi cloud di Supabase.
+* **Arsitektur 24/7 Gratis & Andal:** Backend ML di-host permanen menggunakan **Gradio SDK** di Hugging Face Spaces (`CPU basic · 2 vCPU · 16 GB RAM Free`), terpisah dari database/autentikasi cloud di Supabase.
 
 ---
 
@@ -20,8 +20,14 @@
 Proyek dipisahkan menjadi tiga domain utama dalam satu *workspace*:
 
 ```text
-├── frontend/                  # UI/UX: React (Vite) + Tailwind CSS + Framer Motion
-├── backend/                   # Backend ML: FastAPI + TensorFlow + Docker (Hugging Face Spaces)
+├── frontend/                  # UI/UX: React (Vite) + Tailwind CSS + Framer Motion + @gradio/client
+├── backend/                   # Backend ML: Gradio SDK (Hugging Face Spaces)
+│   ├── app.py                 # Antarmuka Gradio & endpoint API (/predict, /health)
+│   ├── inference.py           # Engine rembg, MobileNetV2 (Keras 3.15 compat), KG grading
+│   ├── requirements.txt       # Dependensi Python (tanpa duplikasi gradio)
+│   ├── packages.txt           # Dependensi sistem (libgl1, libglib2.0-0)
+│   ├── README.md              # Konfigurasi YAML header Hugging Face (sdk: gradio)
+│   └── model/                 # Artefak model dari Google Colab (06_model/)
 ├── database/                  # Skema Database & Kebijakan Keamanan (Supabase SQL)
 ├── SETUP_GUIDE.md             # Panduan lengkap setup dari nol sampai deploy 24/7
 └── PRD_Mango_Scan.md          # Dokumen ini
@@ -51,7 +57,9 @@ Proyek dipisahkan menjadi tiga domain utama dalam satu *workspace*:
 
 ---
 
-## 5. Kontrak Backend ML (`backend/`)
-* `GET /health` → `{ status, model_loaded, komoditas, model_version, kelas, message }`
-* `POST /predict` (`multipart/form-data`, field `file`) → hasil prediksi kematangan, `top3`, `mirip`, `mutu` (`grade`, `skor_total`, `skor`, `kontribusi`, `metrik`, `alasan`, `perlu_cek_manual`), `gambar_bersih_base64`, dan `waktu_ms`.
-* Port wajib Hugging Face Spaces Docker SDK: `7860`.
+## 5. Kontrak Backend ML Gradio (`backend/app.py`)
+Dipanggil dari frontend melalui library resmi **`@gradio/client`** (`Client.connect(VITE_ML_API_URL)`):
+* **`/health`** (`client.predict("/health", [])`) → `{ status, model_loaded, komoditas, model_version, kelas, message }`
+* **`/predict`** (`client.predict("/predict", [handle_file(file)])`) → `[clean_image, summary_markdown, { status, data }]`
+  * Di mana `data` memuat: `file`, `ukuran_asli`, `kelas`, `keyakinan`, `top3`, `mirip`, `mutu` (`grade`, `skor_total`, `skor`, `kontribusi`, `metrik`, `alasan`, `perlu_cek_manual`), `gambar_bersih_base64`, dan `waktu_ms`.
+* Mendukung format `VITE_ML_API_URL` baik `https://<username>-<space>.hf.space` maupun `username/<space>`.

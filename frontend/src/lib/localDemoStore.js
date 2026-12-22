@@ -295,7 +295,7 @@ export async function runLocalPreviewAnalysis(file, onStage) {
     alasan.push('ATURAN KERAS: warna seragam < 70% -> grade maksimal B.')
   }
   alasan.push(
-    'CATATAN: Hasil ini adalah simulasi lokal browser karena VITE_ML_API_URL belum terhubung ke backend FastAPI.'
+    'CATATAN: Hasil ini adalah simulasi lokal browser karena VITE_ML_API_URL belum terhubung ke Hugging Face Space Gradio.'
   )
 
   // Buat pratinjau ter-pad putih agar tata letak Foto Asli vs Foto Bersih terlihat rapi

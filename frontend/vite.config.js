@@ -10,6 +10,7 @@ export default defineConfig({
           react: ['react', 'react-dom', 'react-router-dom'],
           motion: ['framer-motion', 'lucide-react'],
           supabase: ['@supabase/supabase-js'],
+          gradio: ['@gradio/client'],
         },
       },
     },
