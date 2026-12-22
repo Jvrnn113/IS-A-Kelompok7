@@ -1,0 +1,106 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-bg: #fafaf8;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f3f2ee;
+  --color-border: #e6e4dd;
+  --color-text-primary: #141316;
+  --color-text-secondary: #5c5a63;
+  --color-brand-primary: #16a34a;
+  --color-brand-secondary: #ea580c;
+  color-scheme: light;
+}
+
+.dark {
+  --color-bg: #121116;
+  --color-surface: #1b1921;
+  --color-surface-muted: #24212c;
+  --color-border: #2b2834;
+  --color-text-primary: #f4f4f6;
+  --color-text-secondary: #9f9ca8;
+  --color-brand-primary: #22c55e;
+  --color-brand-secondary: #f97316;
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-bg);
+    color: var(--color-text-primary);
+    font-family: 'DM Sans', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--color-bg);
+    color: var(--color-text-primary);
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--color-brand-primary);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pb-safe {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .bottom-nav-offset {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+
+  .card-surface {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    box-shadow: 0 2px 12px -2px rgba(20, 19, 22, 0.05), 0 1px 2px rgba(20, 19, 22, 0.03);
+  }
+
+  .dark .card-surface {
+    box-shadow: 0 8px 28px -12px rgba(0, 0, 0, 0.55);
+  }
+
+  .checker-white {
+    background-color: #ffffff;
+  }
+}
+
+/* Scrollbar halus dual-mode */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--color-border);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-text-secondary);
+}
