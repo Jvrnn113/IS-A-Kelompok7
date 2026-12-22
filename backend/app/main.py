@@ -18,8 +18,8 @@ from app.schemas import HealthResponse, PredictResponse
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("mango-scan-api")
 
-MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_MB", "15")) * 1024 * 1024
-ALLOWED_ORIGINS_RAW = os.getenv("ALLOWED_ORIGINS", "*").strip()
+MAX_UPLOAD_BYTES = int((os.getenv("MAX_UPLOAD_MB") or "15").strip() or "15") * 1024 * 1024
+ALLOWED_ORIGINS_RAW = (os.getenv("ALLOWED_ORIGINS") or "*").strip() or "*"
 ALLOWED_ORIGINS: List[str] = (
     ["*"]
     if ALLOWED_ORIGINS_RAW == "*"
