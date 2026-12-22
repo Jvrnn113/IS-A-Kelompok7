@@ -11,18 +11,21 @@ Pipeline_Citra_CNN_GradeMutu_Mangga_Harum_Manis_Fixparahh.ipynb
 
 from __future__ import annotations
 
+import ast
 import base64
 import copy
 import io
 import json
 import math
 import os
+import re
+import shutil
 import tempfile
 import time
 import traceback
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import matplotlib.colors as mcolors
 import numpy as np
@@ -32,7 +35,14 @@ from scipy import ndimage
 
 PUTIH = (255, 255, 255)
 CLEAN_PREVIEW_MAX_SIDE = 512
-UNSUPPORTED_KERAS_KEYS = ("input_axes", "output_axes")
+UNSUPPORTED_KERAS_KEYS = (
+    "input_axes",
+    "output_axes",
+    "renorm",
+    "renorm_clipping",
+    "renorm_momentum",
+)
+_UNRECOGNIZED_MARKER = "Unrecognized keyword arguments passed to "
 
 ATURAN_DASAR: Dict[str, Any] = {
     "bobot": {"warna": 35, "cacat": 35, "bentuk": 15, "keyakinan": 15},
@@ -83,51 +93,144 @@ PROFIL_KOMODITAS: Dict[str, Dict[str, Any]] = {
 
 
 def _strip_unsupported_keys(
-    obj: Any, keys_to_remove: Tuple[str, ...] = UNSUPPORTED_KERAS_KEYS
+    obj: Any,
+    keys_to_remove: Tuple[str, ...] = UNSUPPORTED_KERAS_KEYS,
+    class_keys: Optional[Dict[str, Set[str]]] = None,
 ) -> Any:
     if isinstance(obj, dict):
-        return {
-            k: _strip_unsupported_keys(v, keys_to_remove)
-            for k, v in obj.items()
-            if k not in keys_to_remove
-        }
+        cls_name = obj.get("class_name")
+        blocked_for_cfg = (
+            (class_keys or {}).get(cls_name) if isinstance(cls_name, str) else None
+        )
+        out: Dict[str, Any] = {}
+        for k, v in obj.items():
+            if k in keys_to_remove:
+                continue
+            if k == "config" and blocked_for_cfg and isinstance(v, dict):
+                v = {ck: cv for ck, cv in v.items() if ck not in blocked_for_cfg}
+            out[k] = _strip_unsupported_keys(v, keys_to_remove, class_keys)
+        return out
     if isinstance(obj, list):
-        return [_strip_unsupported_keys(item, keys_to_remove) for item in obj]
+        return [
+            _strip_unsupported_keys(item, keys_to_remove, class_keys) for item in obj
+        ]
     return obj
 
 
+def _extract_balanced_dict(text: str, start_idx: int) -> Optional[str]:
+    if start_idx >= len(text) or text[start_idx] != "{":
+        return None
+    depth = 0
+    in_quote: Optional[str] = None
+    escaped = False
+    for i in range(start_idx, len(text)):
+        ch = text[i]
+        if in_quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == in_quote:
+                in_quote = None
+            continue
+        if ch in ("'", '"'):
+            in_quote = ch
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start_idx : i + 1]
+    return None
+
+
+def _extract_unrecognized_kwargs(text: str) -> List[Tuple[str, List[str]]]:
+    found: List[Tuple[str, List[str]]] = []
+    for match in re.finditer(
+        re.escape(_UNRECOGNIZED_MARKER) + r"([A-Za-z0-9_]+):\s*", text
+    ):
+        cls_name = match.group(1)
+        dict_str = _extract_balanced_dict(text, match.end())
+        if not dict_str:
+            continue
+        try:
+            parsed = ast.literal_eval(dict_str)
+        except (ValueError, SyntaxError):
+            continue
+        if isinstance(parsed, dict) and parsed:
+            found.append((cls_name, [str(k) for k in parsed.keys()]))
+    return found
+
+
+def _write_patched_keras(
+    src_path: Path,
+    dst_path: Path,
+    keys_to_remove: Tuple[str, ...],
+    class_keys: Dict[str, Set[str]],
+) -> None:
+    with zipfile.ZipFile(src_path, "r") as zin, zipfile.ZipFile(
+        dst_path, "w", compression=zipfile.ZIP_STORED
+    ) as zout:
+        for item in zin.infolist():
+            if item.filename == "config.json":
+                cfg = json.loads(zin.read(item.filename).decode("utf-8"))
+                cfg = _strip_unsupported_keys(cfg, keys_to_remove, class_keys)
+                zout.writestr(item.filename, json.dumps(cfg).encode("utf-8"))
+            else:
+                with zin.open(item, "r") as src_f, zout.open(
+                    item.filename, "w"
+                ) as dst_f:
+                    shutil.copyfileobj(src_f, dst_f)
+
+
 def _load_keras_compat(keras_mod: Any, model_path: Path) -> Any:
-    """Memuat model .keras dengan fallback pembersihan argumen initializer lintas versi."""
+    """Memuat model .keras dengan pembersihan otomatis argumen layer lintas versi Keras."""
     try:
         return keras_mod.models.load_model(str(model_path), compile=False)
-    except TypeError as exc:
+    except (TypeError, ValueError) as exc:
         full_tb = "".join(
             traceback.format_exception(type(exc), exc, exc.__traceback__)
         )
-        if not any(k in full_tb for k in UNSUPPORTED_KERAS_KEYS):
+        dynamic_hits = _extract_unrecognized_kwargs(full_tb)
+        if not any(k in full_tb for k in UNSUPPORTED_KERAS_KEYS) and not dynamic_hits:
             raise
+
+    class_keys: Dict[str, Set[str]] = {}
+    for cls_name, bad_keys in dynamic_hits:
+        class_keys.setdefault(cls_name, set()).update(bad_keys)
 
     with tempfile.NamedTemporaryFile(suffix=".keras", delete=False) as tmp:
         tmp_path = Path(tmp.name)
 
     try:
-        with zipfile.ZipFile(model_path, "r") as zin, zipfile.ZipFile(
-            tmp_path, "w", compression=zipfile.ZIP_STORED
-        ) as zout:
-            for item in zin.infolist():
-                data = zin.read(item.filename)
-                if item.filename == "config.json":
-                    cfg = json.loads(data.decode("utf-8"))
-                    cfg = _strip_unsupported_keys(cfg)
-                    data = json.dumps(cfg).encode("utf-8")
-                zout.writestr(item.filename, data)
-
-        model = keras_mod.models.load_model(str(tmp_path), compile=False)
-        print(
-            "[MangoScanEngine] Compat load berhasil "
-            f"(key dihapus: {', '.join(UNSUPPORTED_KERAS_KEYS)})."
+        for attempt in range(8):
+            _write_patched_keras(
+                model_path, tmp_path, UNSUPPORTED_KERAS_KEYS, class_keys
+            )
+            try:
+                model = keras_mod.models.load_model(str(tmp_path), compile=False)
+                print(
+                    "[MangoScanEngine] Compat load berhasil "
+                    f"(percobaan {attempt + 1}; global={UNSUPPORTED_KERAS_KEYS}; class={class_keys})."
+                )
+                return model
+            except (TypeError, ValueError) as exc:
+                full_tb = "".join(
+                    traceback.format_exception(type(exc), exc, exc.__traceback__)
+                )
+                new_hits = _extract_unrecognized_kwargs(full_tb)
+                added = False
+                for cls_name, bad_keys in new_hits:
+                    bucket = class_keys.setdefault(cls_name, set())
+                    for key in bad_keys:
+                        if key not in bucket:
+                            bucket.add(key)
+                            added = True
+                if not added:
+                    raise
+        raise RuntimeError(
+            "Gagal memuat model .keras setelah membersihkan argumen tidak dikenal."
         )
-        return model
     finally:
         tmp_path.unlink(missing_ok=True)
 
