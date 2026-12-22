@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 # Pastikan cache model rembg berada di direktori yang selalu writable pada HF Spaces
+# dan paksa TensorFlow berjalan di mode CPU agar aman walau berjalan pada hardware ZeroGPU
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "-1")
 os.environ.setdefault("U2NET_HOME", "/tmp/.u2net")
 
 import gradio as gr
