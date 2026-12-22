@@ -17,7 +17,10 @@ import io
 import json
 import math
 import os
+import tempfile
 import time
+import traceback
+import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -29,6 +32,7 @@ from scipy import ndimage
 
 PUTIH = (255, 255, 255)
 CLEAN_PREVIEW_MAX_SIDE = 512
+UNSUPPORTED_KERAS_KEYS = ("input_axes", "output_axes")
 
 ATURAN_DASAR: Dict[str, Any] = {
     "bobot": {"warna": 35, "cacat": 35, "bentuk": 15, "keyakinan": 15},
@@ -76,6 +80,56 @@ PROFIL_KOMODITAS: Dict[str, Dict[str, Any]] = {
         },
     },
 }
+
+
+def _strip_unsupported_keys(
+    obj: Any, keys_to_remove: Tuple[str, ...] = UNSUPPORTED_KERAS_KEYS
+) -> Any:
+    if isinstance(obj, dict):
+        return {
+            k: _strip_unsupported_keys(v, keys_to_remove)
+            for k, v in obj.items()
+            if k not in keys_to_remove
+        }
+    if isinstance(obj, list):
+        return [_strip_unsupported_keys(item, keys_to_remove) for item in obj]
+    return obj
+
+
+def _load_keras_compat(keras_mod: Any, model_path: Path) -> Any:
+    """Memuat model .keras dengan fallback pembersihan argumen initializer lintas versi."""
+    try:
+        return keras_mod.models.load_model(str(model_path), compile=False)
+    except TypeError as exc:
+        full_tb = "".join(
+            traceback.format_exception(type(exc), exc, exc.__traceback__)
+        )
+        if not any(k in full_tb for k in UNSUPPORTED_KERAS_KEYS):
+            raise
+
+    with tempfile.NamedTemporaryFile(suffix=".keras", delete=False) as tmp:
+        tmp_path = Path(tmp.name)
+
+    try:
+        with zipfile.ZipFile(model_path, "r") as zin, zipfile.ZipFile(
+            tmp_path, "w", compression=zipfile.ZIP_STORED
+        ) as zout:
+            for item in zin.infolist():
+                data = zin.read(item.filename)
+                if item.filename == "config.json":
+                    cfg = json.loads(data.decode("utf-8"))
+                    cfg = _strip_unsupported_keys(cfg)
+                    data = json.dumps(cfg).encode("utf-8")
+                zout.writestr(item.filename, data)
+
+        model = keras_mod.models.load_model(str(tmp_path), compile=False)
+        print(
+            "[MangoScanEngine] Compat load berhasil "
+            f"(key dihapus: {', '.join(UNSUPPORTED_KERAS_KEYS)})."
+        )
+        return model
+    finally:
+        tmp_path.unlink(missing_ok=True)
 
 
 def bangun_aturan(komoditas: str) -> Dict[str, Any]:
@@ -408,7 +462,7 @@ class MangoScanEngine:
         self.profil_warna = self.metadata.get("profil_warna", {})
         self.aturan_grade = bangun_aturan(self.komoditas)
 
-        self.model_cnn = keras.models.load_model(str(self.model_path), compile=False)
+        self.model_cnn = _load_keras_compat(keras, self.model_path)
         self.model_embed = self._build_embedding_model(keras)
 
         npz = np.load(str(self.embedding_path), allow_pickle=True)
